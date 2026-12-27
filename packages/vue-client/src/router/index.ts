@@ -26,7 +26,7 @@ const router = createRouter({
       component: () => import("../views/AboutView.vue"),
     },
     {
-      path: "/game/:gameId([0-9a-fA-F]+)", // TODO format
+      path: "/game/:gameId([A-Za-z0-9]+)",
       name: "game",
       component: () => import("../views/GameView.vue"),
       props: true,
@@ -59,7 +59,7 @@ const router = createRouter({
       component: () => import("../views/NotificationsView.vue"),
     },
     {
-      path: "/users/:userId([0-9a-fA-F]+)",
+      path: "/users/:userId([A-Za-z0-9]+)",
       name: "user",
       component: () => import("../views/UserView.vue"),
       props: true,

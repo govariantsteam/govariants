@@ -1,16 +1,14 @@
 import { GameResponse, getOnlyMove, makeGameObject } from "@govariants/shared";
-import { ObjectId } from "mongodb";
 import { setupTestDb, teardownTestDb, clearTestDb } from "./helpers/setup";
+import { idFilter } from "../id";
 
 vi.mock("../socket_io");
 vi.mock("../index");
 
 import { resetMocks as resetSocketIoMocks } from "../__mocks__/socket_io";
 
-// updateRatings looks players up via `new ObjectId(id)`, which throws on
-// anything that isn't a valid ObjectId string.
-const ALICE = new ObjectId().toString();
-const BOB = new ObjectId().toString();
+const ALICE = "alice001";
+const BOB = "bob00002";
 
 const BADUK_CONFIG = { width: 1, height: 1, komi: 0 };
 
@@ -34,7 +32,7 @@ beforeEach(async () => {
 async function storedPhase(game_id: string): Promise<string | undefined> {
   const db_game = await games
     .gamesCollection()
-    .findOne({ _id: new ObjectId(game_id) });
+    .findOne({ _id: idFilter(game_id) });
   return db_game?.phase;
 }
 

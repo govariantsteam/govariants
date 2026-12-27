@@ -17,8 +17,9 @@ import {
   GameErrorResponse,
   GamePhase,
 } from "@govariants/shared";
-import { ObjectId, WithId, Document, Filter, Collection } from "mongodb";
+import { WithId, Filter, Collection } from "mongodb";
 import { getDb } from "./db";
+import { DbId, idFilter, idsFilter, insertWithShortId } from "./id";
 import { HttpError } from "./http-error";
 import { io } from "./socket_io";
 import { gameTopic, seatTopic } from "./socket_validation";
@@ -38,6 +39,7 @@ import {
 } from "./notifications/notifications";
 
 export type GameSchema = {
+  _id: DbId;
   variant: string;
   moves: MovesType[];
   config: object;
@@ -69,17 +71,17 @@ export async function getGames(
   offset: number,
   filter?: GamesFilter,
 ): Promise<GameResponse[]> {
-  const dbFilter: Filter<Document> = {};
+  const dbFilter: Filter<GameSchema> = {};
   if (filter && filter.user_id) {
-    dbFilter["players"] = filter.user_id;
+    dbFilter.players = filter.user_id;
   }
   if (filter && filter.variant) {
-    dbFilter["variant"] = filter.variant;
+    dbFilter.variant = filter.variant;
   }
 
   const db_games = await gamesCollection()
     .find(dbFilter)
-    .sort({ _id: -1 })
+    .sort({ createdAt: -1, _id: -1 })
     .skip(offset || 0)
     .limit(Math.min(count || 10, 100))
     .toArray();
@@ -103,7 +105,7 @@ export async function getUnfinishedGamesWithTimeControl(): Promise<
 
 export async function getGame(id: string): Promise<GameResponse> {
   const db_game = await gamesCollection().findOne({
-    _id: new ObjectId(id),
+    _id: idFilter(id),
   });
 
   if (!db_game) {
@@ -137,7 +139,7 @@ export async function createGame(
   // Construct a game from the config to ensure the config is valid
   const gameObj = makeGameObject(variant, config);
 
-  const game: Omit<GameSchema, "createdAt" | "phase"> = {
+  const game: Omit<GameSchema, "_id" | "createdAt" | "phase"> = {
     variant: variant,
     moves: [] as MovesType[],
     config: config,
@@ -146,18 +148,14 @@ export async function createGame(
     creator: creator,
   };
 
-  const result = await gamesCollection().insertOne({
+  const id = await insertWithShortId(gamesCollection(), {
     ...game,
     createdAt: new Date(),
     phase: "play",
   });
 
-  if (!result) {
-    throw new Error("Failed to create game.");
-  }
-
   return {
-    id: result.insertedId.toString(),
+    id,
     ...game,
     // TODO: align null/undefined — GameSchema uses null, GameResponse uses undefined
     players: game.players.map((): User | undefined => undefined),
@@ -233,7 +231,7 @@ export async function handleMoveAndTime(
   const moveUpdateResult = await gamesCollection()
     .findOneAndUpdate(
       {
-        _id: new ObjectId(game_id),
+        _id: idFilter(game_id),
         moves: { $size: game.moves.length },
       },
       {
@@ -352,7 +350,7 @@ async function updateSeat(
   }
 
   await gamesCollection().updateOne(
-    { _id: new ObjectId(game_id) },
+    { _id: idFilter(game_id) },
     { $set: { [`players.${seat}`]: new_user_id } },
   );
   await notifyOfSeatChange(
@@ -431,7 +429,7 @@ export async function subscribeToGameNotifications(
 ): Promise<boolean> {
   const nestedKey = `subscriptions.${userId}`;
   const updateResult = await gamesCollection().updateOne(
-    { _id: new ObjectId(gameId) },
+    { _id: idFilter(gameId) },
     {
       $set: { [nestedKey]: types },
     },
@@ -442,9 +440,11 @@ export async function subscribeToGameNotifications(
 }
 
 export async function getGamesById(ids: string[]): Promise<GameResponse[]> {
+  if (ids.length === 0) return [];
+
   const db_games = await gamesCollection()
     .find({
-      _id: { $in: ids.map((id) => new ObjectId(id)) },
+      _id: idsFilter(ids),
     })
     .toArray();
   return hydrateGames(db_games);

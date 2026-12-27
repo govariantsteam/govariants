@@ -34,6 +34,7 @@ function makeTestGame(overrides: Record<string, unknown> = {}) {
     config: { width: 9, height: 9, komi: 5.5 },
     moves: [] as unknown[],
     players: [null, null] as (null | unknown)[],
+    createdAt: new Date(),
     ...overrides,
   };
 }
@@ -44,6 +45,7 @@ function makeTestUser(overrides: Record<string, unknown> = {}) {
     username: "testuser",
     login_type: "persistent",
     password_hash: "fake-hash",
+    createdAt: new Date(),
     ...overrides,
   };
 }
@@ -263,7 +265,7 @@ describe("API Endpoints", () => {
         .expect(200);
 
       expect(response.body.variant).toBe("baduk");
-      expect(response.body.id).toBeDefined();
+      expect(response.body.id).toMatch(/^[0-9A-Za-z]{8}$/);
     });
   });
 
@@ -432,6 +434,14 @@ describe("API Endpoints", () => {
     it("returns 404 for non-existent user", async () => {
       const response = await request(app)
         .get(`/api/users/${NON_EXISTENT_ID}`)
+        .expect(404);
+
+      expect(response.body).toContain("does not exist");
+    });
+
+    it("returns 404 for non-existent short user ID", async () => {
+      const response = await request(app)
+        .get("/api/users/AbCd1234")
         .expect(404);
 
       expect(response.body).toContain("does not exist");

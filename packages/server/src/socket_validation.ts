@@ -1,6 +1,6 @@
 import { GameResponse, UserResponse } from "@govariants/shared";
 
-export const SEAT_TOPIC_RE = /^game\/([a-f0-9]{24})\/(\d+)$/;
+export const SEAT_TOPIC_RE = /^game\/([^/]+)\/(\d+)$/;
 export const USER_TOPIC_RE = /^user\//;
 
 export function gameTopic(gameId: string): string {

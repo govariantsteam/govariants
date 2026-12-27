@@ -103,4 +103,32 @@ describe("validateSubscription", () => {
     );
     expect(result).toBeNull();
   });
+
+  it("validates seat topics for 8-char alphanumeric game IDs", async () => {
+    const shortId = "a1B2c3D4";
+    mockGetGame.mockResolvedValue({
+      ...makeGame([{ id: "rightuser" }, null]),
+      id: shortId,
+    });
+
+    expect(
+      await validateSubscription(seatTopic(shortId, 0), undefined, mockGetGame),
+    ).toBe("no authenticated user");
+
+    expect(
+      await validateSubscription(
+        seatTopic(shortId, 0),
+        makeUser("attacker"),
+        mockGetGame,
+      ),
+    ).toContain("does not occupy seat 0");
+
+    expect(
+      await validateSubscription(
+        seatTopic(shortId, 0),
+        makeUser("rightuser"),
+        mockGetGame,
+      ),
+    ).toBeNull();
+  });
 });

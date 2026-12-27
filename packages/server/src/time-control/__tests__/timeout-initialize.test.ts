@@ -3,18 +3,18 @@ import {
   IFischerConfig,
   TimeControlType,
 } from "@govariants/shared";
-import { ObjectId } from "mongodb";
 import {
   setupTestDb,
   teardownTestDb,
   clearTestDb,
 } from "../../__tests__/helpers/setup";
+import { generateId } from "../../id";
 
 vi.mock("../../socket_io");
 vi.mock("../../index");
 
-const ALICE = new ObjectId().toString();
-const BOB = new ObjectId().toString();
+const ALICE = "alice001";
+const BOB = "bob00002";
 
 const TIME_CONTROL: IFischerConfig = {
   type: TimeControlType.Fischer,
@@ -52,6 +52,7 @@ describe("TimeoutService.initialize", () => {
     // them, and one could also reach the query by way of a stored phase that
     // no longer matches its moves.
     await games.gamesCollection().insertOne({
+      _id: generateId(),
       variant: "baduk",
       moves: [],
       config: { width: 60, height: 60, komi: 6.5, time_control: TIME_CONTROL },

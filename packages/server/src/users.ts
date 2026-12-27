@@ -1,6 +1,7 @@
 import { getDb } from "./db";
+import { DbId, idFilter, idsFilter, insertWithShortId } from "./id";
 import { User, UserResponse, UserRankings, UserRole } from "@govariants/shared";
-import { Collection, WithId, ObjectId } from "mongodb";
+import { Collection, WithId } from "mongodb";
 import { randomBytes, scrypt } from "node:crypto";
 import { deleteAllNotificationsOfUser } from "./notifications/notifications";
 import { deleteAllPushSubscriptionsOfUser } from "./notifications/push";
@@ -28,7 +29,7 @@ export async function updateUserRanking(
   new_ranking: UserRankings,
 ): Promise<void> {
   const update_result = await usersCollection().updateOne(
-    { _id: new ObjectId(user_id) },
+    { _id: idFilter(user_id) },
     { $set: { ranking: new_ranking } },
   );
   if (update_result.matchedCount === 0) {
@@ -36,7 +37,9 @@ export async function updateUserRanking(
   }
 }
 
-type DbUser = Omit<GuestUser, "id"> | Omit<PersistentUser, "id">;
+type DbUser = (Omit<GuestUser, "id"> | Omit<PersistentUser, "id">) & {
+  _id: DbId;
+};
 
 function usersCollection(): Collection<DbUser> {
   return getDb().db().collection<DbUser>("users");
@@ -152,8 +155,8 @@ export async function createUserWithUsernameAndPassword(
     ...(email && { email }),
   };
 
-  const result = await usersCollection().insertOne(user);
-  return { id: result.insertedId.toString(), login_type: "persistent" };
+  const id = await insertWithShortId(usersCollection(), user);
+  return { id, login_type: "persistent" };
 }
 
 export async function authenticateUser(
@@ -175,13 +178,13 @@ export async function createUserWithSessionId(
   session_id: string,
 ): Promise<GuestUser> {
   const createdAt = new Date();
-  const result = await usersCollection().insertOne({
+  const id = await insertWithShortId(usersCollection(), {
     token: session_id,
     login_type: "guest",
     createdAt,
   });
   return {
-    id: result.insertedId.toString(),
+    id,
     token: session_id,
     login_type: "guest",
     createdAt,
@@ -195,7 +198,7 @@ export async function getUsersByIds(
   if (uniqueIds.length === 0) return new Map();
 
   const db_users = await usersCollection()
-    .find({ _id: { $in: uniqueIds.map((id) => new ObjectId(id)) } })
+    .find({ _id: idsFilter(uniqueIds) })
     .toArray();
 
   const map = new Map<string, User>();
@@ -215,7 +218,7 @@ export async function getUser(
   user_id: string,
 ): Promise<UserResponse | undefined> {
   const db_user = await usersCollection().findOne({
-    _id: new ObjectId(user_id),
+    _id: idFilter(user_id),
   });
 
   if (!db_user) {
@@ -239,7 +242,7 @@ export async function getUserEmail(
   user_id: string,
 ): Promise<string | undefined> {
   const db_user = await usersCollection().findOne({
-    _id: new ObjectId(user_id),
+    _id: idFilter(user_id),
   });
 
   if (!db_user) {
@@ -252,7 +255,7 @@ export async function getUserEmail(
 export function deleteUser(user_id: string) {
   usersCollection()
     .deleteOne({
-      _id: new ObjectId(user_id),
+      _id: idFilter(user_id),
     })
     .catch(console.error);
   void deleteAllNotificationsOfUser(user_id);
@@ -273,7 +276,7 @@ export async function setUserRole(
   role: UserRole,
 ): Promise<void> {
   const update_result = await usersCollection().updateOne(
-    { _id: new ObjectId(user_id) },
+    { _id: idFilter(user_id) },
     { $set: { role: role } },
   );
   if (update_result.matchedCount === 0) {
@@ -286,7 +289,7 @@ export async function setUserEmail(
   email: string,
 ): Promise<void> {
   const user = await usersCollection().findOne({
-    _id: new ObjectId(user_id),
+    _id: idFilter(user_id),
   });
   if (!user) {
     throw new Error("User not found");
@@ -297,7 +300,7 @@ export async function setUserEmail(
 
   email = email.trim();
   const update_result = await usersCollection().updateOne(
-    { _id: new ObjectId(user_id) },
+    { _id: idFilter(user_id) },
     email.trim() === ""
       ? { $unset: { email: "" } }
       : { $set: { email: email } },

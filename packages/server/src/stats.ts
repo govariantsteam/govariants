@@ -100,14 +100,8 @@ type UsersFacet = {
  *
  * Everything here is derived from documents we already store, so no additional
  * tracking is involved and nothing user-identifying is returned. Creation time
- * comes out of `_id`, an ObjectId whose leading four bytes are a second-resolution
- * insert timestamp, which `$toDate: "$_id"` recovers.
- *
- * TODO: games and users now store a `createdAt` date — backfilled from that same
- * ObjectId timestamp, so the values are identical — and these pipelines should
- * read the stored field instead. The `$addFields` stages below overwrite it with
- * the derived value, which would hide any `createdAt` that is deliberately set to
- * something other than the insert time.
+ * comes from the stored `createdAt` field on games and users (backfilled on
+ * pre-existing ObjectId documents by migration).
  *
  * Note that "finished" is not among the metrics: whether a game has ended is not
  * stored, and deriving it means replaying every game's moves through its variant.
@@ -136,7 +130,6 @@ export async function getSiteStats(): Promise<SiteStatsResponse> {
       .aggregate<GamesFacet>([
         {
           $addFields: {
-            createdAt: { $toDate: "$_id" },
             moveCount: { $size: { $ifNull: ["$moves", []] } },
             seatCount: { $size: { $ifNull: ["$players", []] } },
             emptySeatCount: {
@@ -218,7 +211,6 @@ export async function getSiteStats(): Promise<SiteStatsResponse> {
       .next(),
     usersCollection()
       .aggregate<UsersFacet>([
-        { $addFields: { createdAt: { $toDate: "$_id" } } },
         {
           $group: {
             _id: null,

@@ -1,16 +1,14 @@
 import { GameResponse, Notifications } from "@govariants/shared";
-import { ObjectId } from "mongodb";
 import { setupTestDb, teardownTestDb, clearTestDb } from "./helpers/setup";
+import { generateId } from "../id";
 
 vi.mock("../socket_io");
 vi.mock("../index");
 
 import { resetMocks as resetSocketIoMocks } from "../__mocks__/socket_io";
 
-// updateRatings looks players up via `new ObjectId(id)`, which throws on
-// anything that isn't a valid ObjectId string.
-const ALICE = new ObjectId().toString();
-const BOB = new ObjectId().toString();
+const ALICE = "alice001";
+const BOB = "bob00002";
 
 // Imported after the test database is set up — see helpers/setup.ts
 let games: typeof import("../games");
@@ -52,7 +50,9 @@ describe("playMove ending the game on a round transition", () => {
       ],
     };
 
-    const insertResult = await games.gamesCollection().insertOne({
+    const gameId = generateId();
+    await games.gamesCollection().insertOne({
+      _id: gameId,
       variant: "baduk",
       moves: [],
       config: { width: 1, height: 1, komi: 0 },
@@ -61,7 +61,6 @@ describe("playMove ending the game on a round transition", () => {
       createdAt: new Date(),
       phase: "play",
     });
-    const gameId = insertResult.insertedId.toString();
 
     const game: GameResponse = {
       id: gameId,

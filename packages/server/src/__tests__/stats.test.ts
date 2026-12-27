@@ -1,11 +1,11 @@
 import { ObjectId } from "mongodb";
-import { randomBytes } from "node:crypto";
 import {
   setupTestDb,
   teardownTestDb,
   clearTestDb,
   getTestClient,
 } from "./helpers/setup";
+import { generateId } from "../id";
 import { TimeControlType } from "@govariants/shared";
 
 vi.mock("../socket_io");
@@ -32,40 +32,29 @@ async function getTestDb() {
   return (await getTestClient()).db("govariants");
 }
 
-/**
- * Games and users carry no created-at field, so getSiteStats reads creation time
- * out of the ObjectId. Tests therefore have to backdate the _id, not a field.
- */
-function idCreatedAt(date: Date): ObjectId {
-  // ObjectId.createFromTime zero-fills the remaining bytes, so two games created
-  // in the same second would collide. Randomise the tail to keep ids unique.
-  const timestampHex = Math.floor(date.getTime() / 1000)
-    .toString(16)
-    .padStart(8, "0");
-  return new ObjectId(timestampHex + randomBytes(8).toString("hex"));
-}
-
 function daysAgo(days: number): Date {
   return new Date(Date.now() - days * DAY_MS);
 }
 
 function makeGame(overrides: Record<string, unknown> = {}) {
   return {
-    _id: idCreatedAt(daysAgo(1)),
+    _id: generateId(),
     variant: "baduk",
     config: { width: 9, height: 9, komi: 5.5 },
     moves: [] as unknown[],
     players: [null, null] as (string | null)[],
+    createdAt: daysAgo(1),
     ...overrides,
   };
 }
 
 function makeUser(overrides: Record<string, unknown> = {}) {
   return {
-    _id: idCreatedAt(daysAgo(1)),
+    _id: generateId(),
     login_type: "persistent",
     username: "someone",
     password_hash: "fake-hash",
+    createdAt: daysAgo(1),
     ...overrides,
   };
 }
@@ -104,8 +93,8 @@ describe("getSiteStats", () => {
 
   it("counts games created in the last week into the most recent bucket", async () => {
     await insertGames(
-      makeGame({ _id: idCreatedAt(daysAgo(0)) }),
-      makeGame({ _id: idCreatedAt(daysAgo(200)) }),
+      makeGame({ createdAt: daysAgo(0) }),
+      makeGame({ _id: new ObjectId(), createdAt: daysAgo(200) }),
     );
 
     const stats = await getSiteStats();
@@ -119,9 +108,9 @@ describe("getSiteStats", () => {
 
   it("bucketizes games by recency window", async () => {
     await insertGames(
-      makeGame({ _id: idCreatedAt(daysAgo(1)) }),
-      makeGame({ _id: idCreatedAt(daysAgo(10)) }),
-      makeGame({ _id: idCreatedAt(daysAgo(45)) }),
+      makeGame({ createdAt: daysAgo(1) }),
+      makeGame({ createdAt: daysAgo(10) }),
+      makeGame({ _id: new ObjectId(), createdAt: daysAgo(45) }),
     );
 
     const stats = await getSiteStats();
@@ -161,7 +150,7 @@ describe("getSiteStats", () => {
       makeGame({ variant: "baduk", players: ["a", "b"], moves: [{ 0: "aa" }] }),
       makeGame({ variant: "baduk" }),
       makeGame({ variant: "chess" }),
-      makeGame({ variant: "phantom", _id: idCreatedAt(daysAgo(90)) }),
+      makeGame({ variant: "phantom", createdAt: daysAgo(90) }),
     );
 
     const stats = await getSiteStats();
@@ -204,14 +193,22 @@ describe("getSiteStats", () => {
 
   it("splits users by login type and counts recent registrations", async () => {
     const db = await getTestDb();
-    await db
-      .collection("users")
-      .insertMany([
-        makeUser({ _id: idCreatedAt(daysAgo(1)) }),
-        makeUser({ _id: idCreatedAt(daysAgo(100)) }),
-        { _id: idCreatedAt(daysAgo(2)), login_type: "guest", token: "t1" },
-        { _id: idCreatedAt(daysAgo(3)), login_type: "guest", token: "t2" },
-      ]);
+    await db.collection("users").insertMany([
+      makeUser({ createdAt: daysAgo(1) }),
+      makeUser({ _id: new ObjectId(), createdAt: daysAgo(100) }),
+      {
+        _id: generateId(),
+        login_type: "guest",
+        token: "t1",
+        createdAt: daysAgo(2),
+      },
+      {
+        _id: new ObjectId(),
+        login_type: "guest",
+        token: "t2",
+        createdAt: daysAgo(3),
+      },
+    ]);
 
     const stats = await getSiteStats();
 
